@@ -10,7 +10,7 @@ Point-of-sale CSV exports
         v  Python ingestion (implemented)
 Bronze: immutable raw batches + manifest
         |
-        v  PySpark cleaning and validation (planned)
+        v  PySpark cleaning and validation (implemented)
 Silver: validated transaction tables
         |
         v  Spark SQL aggregation (planned)
@@ -22,7 +22,7 @@ Airflow: schedule and coordinate these jobs (planned)
 Delta Lake / Azure Databricks: lakehouse table and cloud layer (planned)
 ```
 
-**Current milestone: Bronze ingestion.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
+**Current milestone: Bronze ingestion and Silver cleaning.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
 
 ## Run the first milestone
 
@@ -44,8 +44,45 @@ data/bronze/date=2026-12-21/manifest.json
 
 The manifest records each input filename, byte length and SHA-256 checksum for traceability. Ingestion stages and verifies files before publishing the daily batch. Running the same ingestion command again prints `unchanged` rather than creating duplicates. Changed source data or a corrupt existing batch is rejected instead of overwritten.
 
+## Silver: PySpark cleaning
+
+The second milestone reads the verified Bronze batch and runs Apache Spark locally. Spark is the processing engine; the Python code describes the transformations.
+
+Run with an installed Spark 4.1.x distribution and Java 17/21. The Mac verification used Spark 4.1.1, OpenJDK 17 and Python 3.11:
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
+export SPARK_HOME=/opt/homebrew/opt/apache-spark/libexec
+export PYSPARK_PYTHON="$HOME/.local/bin/python3.11"
+export PYSPARK_DRIVER_PYTHON="$PYSPARK_PYTHON"
+export SPARK_LOCAL_IP=127.0.0.1
+"$SPARK_HOME/bin/spark-submit" --master 'local[2]' --driver-memory 1g silver_job.py --date 2026-12-21
+```
+
+The paths above match the test machine; adjust them for your installation. On another machine, use a compatible Spark and Python installation.
+
+| Outcome | Rows |
+| --- | ---: |
+| Raw input | 404 |
+| Exact duplicates removed | 4 |
+| Quarantined invalid rows | 8 |
+| Accepted Silver sales | 392 |
+
+Silver writes typed Parquet tables to `data/silver/date=2026-12-21/sales/` and `quarantine/`. Quarantined records retain their original fields and rejection reasons. Quantity is an integer; price is a fixed-precision decimal to avoid floating-point currency errors. The policy rejects invalid or missing fields, and quarantines conflicting transaction IDs rather than arbitrarily choosing one. Exact duplicates are excluded from the accepted and quarantine tables, counted separately in the quality summary, and remain available in Bronze.
+
+The JSON `summary.json` reconciles raw input = accepted + quarantined + duplicates, records the Bronze manifest fingerprint and policy version, and is published alongside the two Parquet datasets. Replaying the same batch returns unchanged; altered Bronze or a different cleaning policy fails closed. This is a local file pipeline, not yet a transactional Delta Lake deployment.
+
+Run the Spark integration tests with PySpark available to the Python interpreter:
+
+```bash
+export PYTHONPATH="$SPARK_HOME/python/lib/pyspark.zip:$SPARK_HOME/python/lib/py4j-0.10.9.9-src.zip"
+"$PYSPARK_PYTHON" -B -m unittest discover -s tests -v
+```
+
+The seven Bronze tests and three Spark integration tests passed.
+
 ## Next milestone
 
-Add a Silver job with PySpark: enforce the transaction schema, remove duplicate transaction IDs, quarantine invalid quantities and missing prices, and reconcile input, accepted and rejected counts. Then aggregate per store and date into Gold. The cloud and orchestration layers follow only after the local pipeline works.
+Create Gold: aggregate validated sales using Spark SQL, reconcile revenue and units against Silver, then add Airflow orchestration and a dashboard. Delta Lake and cloud deployment follow after the local pipeline works.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.
