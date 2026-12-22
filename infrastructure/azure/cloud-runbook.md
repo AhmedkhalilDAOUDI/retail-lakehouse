@@ -81,3 +81,7 @@ reconciled to 392 transactions, 1,157 units, and 30,450.00 MAD. Identical replay
 retained version zero and the same dashboard snapshot; tampered input was rejected,
 and a failed new date left the previous committed snapshot readable. The local
 filesystem adapter exercised the dashboard publication marker without a workspace.
+
+Databricks CLI 1.33.0 installed and its generated bundle schema checked locally
+(using equivalent ASCII regex classes for the ASCII YAML). Actual workspace-aware
+`databricks bundle validate` still requires a real workspace.
