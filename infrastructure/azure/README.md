@@ -90,8 +90,36 @@ passed; **2 mock plan scenarios passed, 0 failed**.
    Test backfill, replay, failure recovery, historical reads, quality controls and
    actual BI connectivity before calling the cloud pipeline complete.
 
-No live Azure deployment, live cloud plan, access credential, cluster or
-public service has been created for this portfolio project.
+No live Azure resources, cluster or public service have been deployed for this
+portfolio project. The authenticated, read-only Terraform plan has been run.
+
+## Live Azure readiness checkpoint (2026-12-22)
+
+Verified using an enabled Azure for Students subscription in West Europe:
+
+| Check | Result |
+|---|---|
+| Spending limit | Enabled |
+| Terraform authenticated plan (optional Databricks enabled) | 10 create, 0 update, 0 delete |
+| Storage naming | Proposed name available at time of check |
+| Required providers | Microsoft.Storage, Microsoft.Databricks, Microsoft.Network, Microsoft.ManagedIdentity, Microsoft.Compute registered |
+| Databricks workspace regional listing | West Europe supported |
+| Regional VM vCPU quota | 0 used / 6 limit |
+| DSv3 VM family vCPU quota | 0 used / 4 limit |
+| DSv5 VM family vCPU quota | 0 used / 0 limit |
+| Deployed resource groups | 0 |
+
+A four-vCPU single-node Databricks job is a candidate for the small synthetic
+workload. Actual workspace eligibility and runtime capacity remain untested;
+`Standard_D4s_v3` is listed in West Europe but reports subscription restrictions
+in zones 1 and 2. Do not assume that a successful plan or quota check guarantees
+allocation. Review cost, access configuration and remote pipeline semantics before
+creating any resources. Do not disable the student spending limit or upgrade the
+subscription to bypass a service restriction. No account identifiers, credentials,
+Terraform state or saved real plans are committed.
+
+See [Azure vCPU quotas](https://learn.microsoft.com/en-us/azure/virtual-machines/quotas)
+and [Databricks single-node compute](https://learn.microsoft.com/en-us/azure/databricks/compute/configure).
 
 ## References
 
@@ -109,10 +137,9 @@ sh infrastructure/azure/preflight.sh SUBSCRIPTION_ID westeurope UNIQUE_STORAGE_N
 ```
 
 This checks enabled subscription, regional listing, provider registrations and
-storage naming availability. It does not register providers, change the default
+storage naming availability, plus regional and DSv3 VM quotas. It does not register providers, change the default
 subscription, create an account, grant roles or deploy resources. Regional listing
-is not a guarantee that every service or VM SKU is available. A real plan and
-quota/permissions check are still needed before any deployment.
+is not a guarantee that every service or VM SKU is available. A real plan, permissions, cost and actual capacity review are still needed before any deployment.
 
 For a student project, first check the [Azure for Students offer](https://azure.microsoft.com/en-us/free/students)
 and the actual credit balance and spending limit in the signed-in portal. Students

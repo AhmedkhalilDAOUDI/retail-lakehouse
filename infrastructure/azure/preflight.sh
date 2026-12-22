@@ -23,7 +23,7 @@ region_found=$(az account list-locations --query "[?name=='$region'].name | [0]"
 blocked=0
 storage_registered=0
 az rest --method get --url "https://management.azure.com/subscriptions/$subscription?api-version=2022-12-01" --query '{spendingLimit:subscriptionPolicies.spendingLimit}' -o table --only-show-errors
-for provider in Microsoft.Storage Microsoft.Databricks Microsoft.Network Microsoft.ManagedIdentity; do
+for provider in Microsoft.Storage Microsoft.Databricks Microsoft.Network Microsoft.ManagedIdentity Microsoft.Compute; do
   state=$(az provider show --subscription "$subscription" --namespace "$provider" --query registrationState -o tsv --only-show-errors)
   printf '%s: %s\n' "$provider" "$state"
   [ "$state" = Registered ] || blocked=1
@@ -37,4 +37,6 @@ else
   echo "Storage name availability cannot be checked before Microsoft.Storage registration."
 fi
 [ "$blocked" = 0 ] || { echo "One or more deployment prerequisites require review. No changes made." >&2; exit 1; }
-echo "Read-only checks passed. Permission, quota and cost review still required."
+echo "Compute quota (regional and DSv3 family):"
+az vm list-usage --subscription "$subscription" --location "$region" --query "[?name.value=='cores'||name.value=='standardDSv3Family'].{quota:name.localizedValue,used:currentValue,limit:limit}" -o table --only-show-errors
+echo "Read-only checks passed. Permission, quota, actual capacity and cost review still required."
