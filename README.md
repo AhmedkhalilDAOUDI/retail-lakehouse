@@ -18,11 +18,11 @@ Gold: revenue, units sold and daily store performance
         |
         v  analytics dashboard (planned)
 
-Airflow: schedule and coordinate these jobs (planned)
+Airflow: schedule and coordinate these jobs (implemented, local test verified)
 Delta Lake / Azure Databricks: lakehouse table and cloud layer (planned)
 ```
 
-**Current milestone: complete local Bronze → Silver → Gold data flow.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
+**Current milestone: complete local Bronze → Silver → Gold workflow orchestrated by Airflow.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
 
 ## Run the first milestone
 
@@ -103,8 +103,45 @@ The verified sample run produced:
 
 The output consists of Parquet datasets under `data/gold/date=2026-12-21/daily_store_sales/` and `daily_product_sales/`, plus a JSON summary with a fingerprint of the Silver input. Re-running the same batch returns unchanged. Tests include exact decimal revenue on a controlled fixture and rejection of duplicate Silver transaction IDs. All 13 tests passed.
 
+## Orchestration: Apache Airflow
+
+The daily DAG (`dags/retail_daily_lakehouse.py`) coordinates the existing jobs, rather than reimplementing their transformations:
+
+```text
+generate_source → bronze_ingestion → silver_cleaning → gold_aggregation
+```
+
+The generation stage simulates an upstream point-of-sale export; it would be replaced by real source ingestion in a production system. Airflow schedules midnight Africa/Casablanca runs for the previous local calendar day, disables historical catchup, allows one active run, retries each task twice after two minutes, and requires all upstream tasks to succeed. A date override allows reproducible historical replay.
+
+### Local setup and test
+
+Install to a separate Python 3.11 environment using the [official Airflow constraints](https://airflow.apache.org/docs/apache-airflow/stable/installation/installing-from-pypi.html). Spark and Java must already be available as described above.
+
+```bash
+uv venv --python 3.11 .venv-airflow
+uv pip install --python .venv-airflow/bin/python -r requirements-airflow.txt \
+  --constraint https://raw.githubusercontent.com/apache/airflow/constraints-3.4.1/constraints-3.11.txt
+
+export AIRFLOW_HOME="$PWD/.airflow"
+export AIRFLOW__CORE__DAGS_FOLDER="$PWD/dags"
+export AIRFLOW__CORE__LOAD_EXAMPLES=False
+export AIRFLOW__CORE__PARALLELISM=2
+export AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG=1
+export RETAIL_PYTHON="$PWD/.venv-airflow/bin/python"
+export RETAIL_SPARK_SUBMIT="$SPARK_HOME/bin/spark-submit"
+
+.venv-airflow/bin/python -B -m unittest discover -s tests -p test_dag.py -v
+.venv-airflow/bin/airflow db migrate
+.venv-airflow/bin/airflow dags test retail_daily_lakehouse '2026-12-21T00:00:00+01:00' \
+  -c '{"batch_date":"2026-12-20"}'
+```
+
+This starts a single local test run, not a permanent scheduler. The schedule is defined in code but automatic execution requires an Airflow scheduler to be running. No cloud resources were provisioned.
+
+**Verified on Airflow 3.4.1:** all four tasks succeeded in 24.65 seconds on a new synthetic date (2026-12-20). Input 404 rows, 4 exact duplicates removed, 8 quarantined and 392 accepted; Gold reconciled 1,196 units and 27,654.00 MAD. The DAG structure/retry test passed in the Airflow environment; thirteen prior Spark/Python tests passed in their respective environment. A real induced failure/retry run has not yet been exercised.
+
 ## Next milestone
 
-Add Airflow orchestration for the Bronze → Silver → Gold jobs, then create the analytics dashboard. Delta Lake and cloud deployment follow after the local pipeline works.
+Create the analytics dashboard reading the Gold tables, and integrate Delta Lake and cloud infrastructure after the local workflow works reliably.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.
