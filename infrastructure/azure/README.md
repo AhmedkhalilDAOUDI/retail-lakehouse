@@ -98,3 +98,25 @@ public service has been created for this portfolio project.
 - [AzureRM storage account](https://registry.terraform.io/providers/hashicorp/azurerm/4.66.0/docs/resources/storage_account)
 - [AzureRM Databricks workspace](https://registry.terraform.io/providers/hashicorp/azurerm/4.66.0/docs/resources/databricks_workspace)
 - [AzureRM access connector](https://registry.terraform.io/providers/hashicorp/azurerm/4.66.0/docs/resources/databricks_access_connector)
+
+### Read-only account preflight
+
+Once signed into the Azure CLI and after choosing the subscription, run:
+
+```bash
+az account list --query "[].{name:name,state:state,isDefault:isDefault}" -o table
+sh infrastructure/azure/preflight.sh SUBSCRIPTION_ID westeurope UNIQUE_STORAGE_NAME
+```
+
+This checks enabled subscription, regional listing, provider registrations and
+storage naming availability. It does not register providers, change the default
+subscription, create an account, grant roles or deploy resources. Regional listing
+is not a guarantee that every service or VM SKU is available. A real plan and
+quota/permissions check are still needed before any deployment.
+
+For a student project, first check the [Azure for Students offer](https://azure.microsoft.com/en-us/free/students)
+and the actual credit balance and spending limit in the signed-in portal. Students
+who qualify may receive USD 100 in credits, but institution eligibility and offer
+limits must be confirmed. Prefer a credit-limited account and leave the spending
+limit enabled. A budget alert is not a hard spending cap
+([Microsoft budget guidance](https://learn.microsoft.com/en-us/startups/build/cost-optimization/startup-cost-baseline)).
