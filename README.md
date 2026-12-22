@@ -13,7 +13,7 @@ Bronze: immutable raw batches + manifest
         v  PySpark cleaning and validation (implemented)
 Silver: validated transaction tables
         |
-        v  Spark SQL aggregation (planned)
+        v  Spark SQL aggregation (implemented)
 Gold: revenue, units sold and daily store performance
         |
         v  analytics dashboard (planned)
@@ -22,7 +22,7 @@ Airflow: schedule and coordinate these jobs (planned)
 Delta Lake / Azure Databricks: lakehouse table and cloud layer (planned)
 ```
 
-**Current milestone: Bronze ingestion and Silver cleaning.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
+**Current milestone: complete local Bronze → Silver → Gold data flow.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
 
 ## Run the first milestone
 
@@ -79,10 +79,32 @@ export PYTHONPATH="$SPARK_HOME/python/lib/pyspark.zip:$SPARK_HOME/python/lib/py4
 "$PYSPARK_PYTHON" -B -m unittest discover -s tests -v
 ```
 
-The seven Bronze tests and three Spark integration tests passed.
+The seven Bronze tests and six Spark integration tests passed.
+
+## Gold: business metrics with Spark SQL
+
+With Silver already materialized and the same Spark environment configured:
+
+```bash
+"$SPARK_HOME/bin/spark-submit" --master 'local[2]' --driver-memory 1g gold_job.py --date 2026-12-21
+```
+
+Spark SQL uses `GROUP BY` and `SUM(quantity * unit_price_mad)` to compute revenue by store/date and product/date. Both views also provide transaction counts and quantities sold. Gold reconciles the totals from each view against Silver before publishing the results.
+
+The verified sample run produced:
+
+| Metric | Value |
+| --- | ---: |
+| Clean sales | 392 |
+| Units sold | 1,157 |
+| Revenue (synthetic MAD) | 30,450.00 |
+| Store/day groups | 4 |
+| Product/day groups | 5 |
+
+The output consists of Parquet datasets under `data/gold/date=2026-12-21/daily_store_sales/` and `daily_product_sales/`, plus a JSON summary with a fingerprint of the Silver input. Re-running the same batch returns unchanged. Tests include exact decimal revenue on a controlled fixture and rejection of duplicate Silver transaction IDs. All 13 tests passed.
 
 ## Next milestone
 
-Create Gold: aggregate validated sales using Spark SQL, reconcile revenue and units against Silver, then add Airflow orchestration and a dashboard. Delta Lake and cloud deployment follow after the local pipeline works.
+Add Airflow orchestration for the Bronze → Silver → Gold jobs, then create the analytics dashboard. Delta Lake and cloud deployment follow after the local pipeline works.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.
