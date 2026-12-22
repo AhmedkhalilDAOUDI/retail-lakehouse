@@ -10,8 +10,8 @@ class DagTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         dag = module.dag
-        self.assertEqual(set(dag.task_ids), {"generate_source", "bronze_ingestion", "silver_cleaning", "gold_aggregation"})
-        order = ["generate_source", "bronze_ingestion", "silver_cleaning", "gold_aggregation"]
+        self.assertEqual(set(dag.task_ids), {"generate_source", "bronze_ingestion", "silver_cleaning", "gold_aggregation", "delta_publication", "dashboard_snapshot"})
+        order = ["generate_source", "bronze_ingestion", "silver_cleaning", "gold_aggregation", "delta_publication", "dashboard_snapshot"]
         for i, task_id in enumerate(order):
             task = dag.get_task(task_id)
             self.assertEqual(task.upstream_task_ids, {order[i-1]} if i else set())

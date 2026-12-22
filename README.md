@@ -16,13 +16,16 @@ Silver: validated transaction tables
         v  Spark SQL aggregation (implemented)
 Gold: revenue, units sold and daily store performance
         |
+        v  Delta Lake publication (implemented)
+Silver and Gold: date-partitioned transactional Delta tables
+        |
         v  analytics dashboard and CSV exports (implemented)
 
-Airflow: schedule and coordinate these jobs (implemented, local test verified)
-Delta Lake / Azure Databricks: lakehouse table and cloud layer (planned)
+Airflow: schedule and coordinate these jobs (implemented)
+Azure Databricks/cloud infrastructure: planned
 ```
 
-**Current milestone: complete local Bronze → Silver → Gold workflow orchestrated by Airflow, with an offline analytics dashboard.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
+**Current milestone: local Bronze → Silver → Gold workflow, transactional Delta Lake publication and an offline analytics dashboard orchestrated by Airflow.** No cloud services are provisioned. Raw Bronze CSV stays immutable; validated Silver and Gold are published into separate Delta Lake tables.
 
 ## Run the first milestone
 
@@ -70,7 +73,7 @@ The paths above match the test machine; adjust them for your installation. On an
 
 Silver writes typed Parquet tables to `data/silver/date=2026-12-21/sales/` and `quarantine/`. Quarantined records retain their original fields and rejection reasons. Quantity is an integer; price is a fixed-precision decimal to avoid floating-point currency errors. The policy rejects invalid or missing fields, and quarantines conflicting transaction IDs rather than arbitrarily choosing one. Exact duplicates are excluded from the accepted and quarantine tables, counted separately in the quality summary, and remain available in Bronze.
 
-The JSON `summary.json` reconciles raw input = accepted + quarantined + duplicates, records the Bronze manifest fingerprint and policy version, and is published alongside the two Parquet datasets. Replaying the same batch returns unchanged; altered Bronze or a different cleaning policy fails closed. This is a local file pipeline, not yet a transactional Delta Lake deployment.
+The JSON `summary.json` reconciles raw input = accepted + quarantined + duplicates, records the Bronze manifest fingerprint and policy version, and is published alongside the two Parquet datasets. Replaying the same batch returns unchanged; altered Bronze or a different cleaning policy fails closed. This local validated Parquet stage is preserved as a reproducible input to the downstream Delta publication.
 
 Run the Spark integration tests with PySpark available to the Python interpreter:
 
@@ -108,7 +111,7 @@ The output consists of Parquet datasets under `data/gold/date=2026-12-21/daily_s
 The daily DAG (`dags/retail_daily_lakehouse.py`) coordinates the existing jobs, rather than reimplementing their transformations:
 
 ```text
-generate_source → bronze_ingestion → silver_cleaning → gold_aggregation
+generate_source → bronze_ingestion → silver_cleaning → gold_aggregation → delta_publication → dashboard_snapshot
 ```
 
 The generation stage simulates an upstream point-of-sale export; it would be replaced by real source ingestion in a production system. Airflow schedules midnight Africa/Casablanca runs for the previous local calendar day, disables historical catchup, allows one active run, retries each task twice after two minutes, and requires all upstream tasks to succeed. A date override allows reproducible historical replay.
@@ -138,19 +141,21 @@ export RETAIL_SPARK_SUBMIT="$SPARK_HOME/bin/spark-submit"
 
 This starts a single local test run, not a permanent scheduler. The schedule is defined in code but automatic execution requires an Airflow scheduler to be running. No cloud resources were provisioned.
 
-**Verified on Airflow 3.4.1:** all four tasks succeeded in 24.65 seconds on a new synthetic date (2026-12-20). Input 404 rows, 4 exact duplicates removed, 8 quarantined and 392 accepted; Gold reconciled 1,196 units and 27,654.00 MAD. The DAG structure/retry test passed in the Airflow environment; thirteen prior Spark/Python tests passed in their respective environment. A real induced failure/retry run has not yet been exercised.
+**Initial four-stage verification on Airflow 3.4.1:** all four original tasks succeeded in 24.65 seconds on a new synthetic date (2026-12-20). Input 404 rows, 4 exact duplicates removed, 8 quarantined and 392 accepted; Gold reconciled 1,196 units and 27,654.00 MAD. The DAG structure/retry test passed in the Airflow environment; thirteen prior Spark/Python tests passed in their respective environment. A real induced failure/retry run has not yet been exercised.
 
 ## Analytics: Gold-only dashboard
 
-The dashboard reads the published Gold Parquet tables, validates date, group uniqueness,
+The dashboard reads version-pinned Gold Delta tables (or the reference Parquet tables), validates date, group uniqueness,
 and exact decimal reconciliation against each batch's summary, then produces a
 self-contained HTML snapshot and two CSV files suitable for BI imports.
 
 With the Spark environment configured above:
 
 ```bash
-"$SPARK_HOME/bin/spark-submit" --master 'local[2]' --driver-memory 1g dashboard_job.py
+sh delta-submit.sh dashboard_job.py --delta data/delta
 open data/dashboard/index.html
+# Reference Parquet mode remains available:
+# "$SPARK_HOME/bin/spark-submit" --master 'local[2]' --driver-memory 1g dashboard_job.py
 ```
 
 Open the generated HTML in any modern browser (no server or internet necessary).
@@ -163,14 +168,76 @@ transactions at different grains.
 
 The two available synthetic Gold days reconcile to **58,104 MAD** revenue,
 **784 transactions** and **2,353 units**. The dashboard is a point-in-time snapshot;
-rerun the export after new Gold partitions arrive. It does not start the Airflow
+Airflow refreshes it after each successful Delta publication; rerun manually if needed. It does not start the Airflow
 scheduler or query a live external database. Chart.js 4.5.1 is vendored under MIT
 license in `dashboard/vendor/` and embedded in the generated page for offline use.
 Five dashboard tests cover validation and safe rendering; Chrome verified date
 filtering, product view, chart updates, sorting and CSV export.
 
+## Delta Lake: transactional tables and time travel
+
+Delta Lake stores regular Parquet data files with a transaction log (`_delta_log`)
+that records each atomic table commit. The connector is pinned to Delta Spark
+**4.1.0** for the installed Spark 4.1.x / Scala 2.13 runtime
+([official release notes](https://github.com/delta-io/delta/releases/tag/v4.1.0)).
+The first execution resolves Maven dependencies; no separate database server or
+paid infrastructure is required.
+
+The existing verified Parquet batches remain immutable reference inputs. This
+local, single-writer publication job reads Silver, validates counts and source
+fingerprints, appends the date's records into partitioned Silver Delta tables,
+recomputes Gold SQL directly from the resulting Silver Delta version, and
+reconciles both aggregate tables row-for-row against the original Gold outputs.
+It publishes a local atomic JSON pointer containing the selected table versions
+and per-date provenance only after every table succeeds.
+
+```text
+data/delta/silver/sales/_delta_log/
+data/delta/silver/quarantine/_delta_log/
+data/delta/gold/daily_store_sales/_delta_log/
+data/delta/gold/daily_product_sales/_delta_log/
+data/delta/publication.json
+```
+
+```bash
+export RETAIL_SPARK_SUBMIT="$SPARK_HOME/bin/spark-submit"
+sh delta-submit.sh delta_job.py --date 2026-12-20
+sh delta-submit.sh delta_job.py --date 2026-12-21
+sh delta-submit.sh delta_job.py --date 2026-12-21  # unchanged
+sh delta-submit.sh dashboard_job.py --delta data/delta
+sh delta-submit.sh tests/delta_integration.py
+```
+
+Two initial backfilled batches demonstrated actual time travel: version 0 of
+Silver sales has 392 records, version 1 has 784 records. Replaying the second
+batch retains version 1 with no duplicates. Both Gold views matched the original
+Parquet metrics exactly (58,104 MAD across the two days). A fresh six-task Airflow test on 2026-12-19 succeeded in 177.06 seconds,
+advancing all four tables to version 2 and refreshing the dashboard.
+The three-day snapshot reconciles to 1,176 transactions, 3,512 units and
+87,545 MAD in both Gold views. The isolated Delta integration regression passed
+(replay, conflicting batch rejection, unpublished-date rejection and time travel),
+as did the updated DAG topology and all five dashboard unit tests.
+
+Historical versions are readable using Spark:
+
+```python
+old = spark.read.format("delta").option("versionAsOf", 0).load("data/delta/silver/sales")
+print(old.count())
+```
+
+The dashboard reads the published table versions rather than potentially
+partially advanced table heads. A local file lock serializes publication, and
+an interrupted retry reuses identical already-written rows but rejects conflicts
+and unrelated unpublished dates. Delta provides atomicity **within each table**,
+not across these four tables: the publication pointer is a local application-level
+coordination mechanism. This prototype assumes one writer, immutable reference
+batches, no other table modifications and retained Delta versions. External
+edits, multi-writer cloud coordination, catalog governance and retention policies
+require a production design; do not delete underlying history files or run VACUUM
+without considering readers of old snapshots.
+
 ## Next milestone
 
-Integrate Delta Lake and plan cloud infrastructure after the local workflow works reliably.
+Plan cloud infrastructure and deployment after the local workflow works reliably.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.

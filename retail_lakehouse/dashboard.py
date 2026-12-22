@@ -65,7 +65,29 @@ def read_gold(spark, root):
     return data
 
 
-def render(data, output):
+def read_delta(spark, root):
+    """Read only the published versions, never partially committed table heads."""
+    from .delta_publish import TABLE_PATHS, load_publication
+    root = Path(root).resolve()
+    state = load_publication(root)
+    if not state["batches"]:
+        raise ValueError("No Delta publications. Run the Delta job first.")
+    data = {key: [] for key in TABLES}
+    for key, (_, dimensions) in TABLES.items():
+        rows = (spark.read.format("delta").option("versionAsOf", state["versions"][key])
+                .load(str(root / TABLE_PATHS[key])).select("batch_date", *(dimensions + METRICS)).collect())
+        by_day = {day: [] for day in state["batches"]}
+        for row in rows:
+            if row.batch_date not in by_day:
+                raise ValueError("Unpublished date in Delta snapshot.")
+            by_day[row.batch_date].append(row)
+        for day, summary in sorted(state["batches"].items()):
+            data[key].extend(normalize(by_day[day], day, dimensions, summary,
+                                       "store_groups" if key == "stores" else "product_groups"))
+    return data
+
+
+def render(data, output, source="Parquet"):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     html = (ASSETS / "index.html").read_text()
@@ -74,6 +96,7 @@ def render(data, output):
     payload = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
     content = html.replace("/* __CHART_JS__ */", chart.replace("</script", "<\\/script"))
     content = content.replace("/* __GOLD_DATA__ */", payload)
+    content = content.replace("__GOLD_SOURCE__", "Delta Lake" if source == "Delta Lake" else "Parquet")
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         stage = Path(temporary)
         (stage / "index.html").write_text(content, encoding="utf-8")
@@ -91,14 +114,15 @@ def main():
     from pyspark.sql import SparkSession
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gold", type=Path, default=Path("data/gold"))
+    parser.add_argument("--delta", type=Path, help="Read published Delta versions instead of Parquet.")
     parser.add_argument("--output", type=Path, default=Path("data/dashboard"))
     args = parser.parse_args()
     spark = SparkSession.builder.appName("Retail Gold Dashboard").config(
         "spark.ui.enabled", "false").getOrCreate()
     spark.sparkContext.setLogLevel("ERROR")
     try:
-        data = read_gold(spark, args.gold)
-        path = render(data, args.output)
+        data = read_delta(spark, args.delta) if args.delta else read_gold(spark, args.gold)
+        path = render(data, args.output, source="Delta Lake" if args.delta else "Parquet")
         print(f"Dashboard: {path.resolve()} ({len(data['stores'])} store/day and "
               f"{len(data['products'])} product/day groups)")
     finally:

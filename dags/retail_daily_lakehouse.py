@@ -19,7 +19,7 @@ ENV = {"BATCH_DATE": BATCH_DATE, "RETAIL_PYTHON": PYTHON, "RETAIL_SPARK_SUBMIT":
 
 with DAG(
     dag_id="retail_daily_lakehouse",
-    description="Generate synthetic daily exports, land Bronze, clean Silver, aggregate Gold",
+    description="Generate, ingest, clean, aggregate, publish Delta and refresh dashboard",
     start_date=pendulum.datetime(2026, 12, 1, tz="Africa/Casablanca"),
     schedule="0 0 * * *",
     catchup=False,
@@ -40,4 +40,7 @@ with DAG(
     gold = job("gold_aggregation",
                '"$RETAIL_SPARK_SUBMIT" --master local[2] --driver-memory 1g gold_job.py --date "$BATCH_DATE"')
 
-    generate >> bronze >> silver >> gold
+    delta = job("delta_publication", 'sh delta-submit.sh delta_job.py --date "$BATCH_DATE"')
+    dashboard = job("dashboard_snapshot", 'sh delta-submit.sh dashboard_job.py --delta data/delta')
+
+    generate >> bronze >> silver >> gold >> delta >> dashboard
