@@ -16,13 +16,13 @@ Silver: validated transaction tables
         v  Spark SQL aggregation (implemented)
 Gold: revenue, units sold and daily store performance
         |
-        v  analytics dashboard (planned)
+        v  analytics dashboard and CSV exports (implemented)
 
 Airflow: schedule and coordinate these jobs (implemented, local test verified)
 Delta Lake / Azure Databricks: lakehouse table and cloud layer (planned)
 ```
 
-**Current milestone: complete local Bronze → Silver → Gold workflow orchestrated by Airflow.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
+**Current milestone: complete local Bronze → Silver → Gold workflow orchestrated by Airflow, with an offline analytics dashboard.** No cloud services are provisioned. Raw CSV is a local learning-stage landing format, not yet a production Delta Lake table.
 
 ## Run the first milestone
 
@@ -140,8 +140,37 @@ This starts a single local test run, not a permanent scheduler. The schedule is 
 
 **Verified on Airflow 3.4.1:** all four tasks succeeded in 24.65 seconds on a new synthetic date (2026-12-20). Input 404 rows, 4 exact duplicates removed, 8 quarantined and 392 accepted; Gold reconciled 1,196 units and 27,654.00 MAD. The DAG structure/retry test passed in the Airflow environment; thirteen prior Spark/Python tests passed in their respective environment. A real induced failure/retry run has not yet been exercised.
 
+## Analytics: Gold-only dashboard
+
+The dashboard reads the published Gold Parquet tables, validates date, group uniqueness,
+and exact decimal reconciliation against each batch's summary, then produces a
+self-contained HTML snapshot and two CSV files suitable for BI imports.
+
+With the Spark environment configured above:
+
+```bash
+"$SPARK_HOME/bin/spark-submit" --master 'local[2]' --driver-memory 1g dashboard_job.py
+open data/dashboard/index.html
+```
+
+Open the generated HTML in any modern browser (no server or internet necessary).
+Choose a reporting date, inspect sales revenue, transaction count, units sold,
+average transaction value, revenue by city and product, sort the store/product
+breakdown, or export a filtered CSV. The two output CSVs retain daily grain:
+`data/dashboard/stores.csv` and `data/dashboard/products.csv`.
+Do not join or sum the two aggregate tables together: they represent the same
+transactions at different grains.
+
+The two available synthetic Gold days reconcile to **58,104 MAD** revenue,
+**784 transactions** and **2,353 units**. The dashboard is a point-in-time snapshot;
+rerun the export after new Gold partitions arrive. It does not start the Airflow
+scheduler or query a live external database. Chart.js 4.5.1 is vendored under MIT
+license in `dashboard/vendor/` and embedded in the generated page for offline use.
+Five dashboard tests cover validation and safe rendering; Chrome verified date
+filtering, product view, chart updates, sorting and CSV export.
+
 ## Next milestone
 
-Create the analytics dashboard reading the Gold tables, and integrate Delta Lake and cloud infrastructure after the local workflow works reliably.
+Integrate Delta Lake and plan cloud infrastructure after the local workflow works reliably.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.

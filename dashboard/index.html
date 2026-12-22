@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retail Lakehouse | Sales intelligence</title>
+<style>
+:root{color-scheme:light;--ink:#18322e;--muted:#526a65;--line:#dce6e2;--green:#08755e;--paper:#fff;--bg:#f3f6f4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}header{background:#143b34;color:white;padding:22px max(24px,calc((100vw - 1240px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:12px}.mark{font-size:24px;border:1px solid #8eb7aa;border-radius:12px;padding:4px 12px;color:#d0e9dc}.eyebrow{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700}.brand small{color:#bdd7cc}.tag{border:1px solid #7ea89c;border-radius:40px;padding:6px 12px;font-size:12px;white-space:nowrap}main{max-width:1240px;padding:32px 24px;margin:auto}.heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}h1{font-size:32px;letter-spacing:-1px;margin:4px 0}p{margin:0;color:var(--muted)}label{display:block;font-weight:650;margin-bottom:4px}select,button{font:inherit;background:white;color:var(--ink);border:1px solid #aebfb8;border-radius:8px;padding:8px 12px}button{cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #08755e;outline-offset:2px}.filters{display:flex;align-items:flex-end;gap:8px}.grid{display:grid;gap:14px}.kpis{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:16px}.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:0 3px 10px #18322e08}.kpi strong{display:block;font-size:clamp(20px,2.5vw,31px);letter-spacing:-1px;line-height:1.5;font-variant-numeric:tabular-nums}.kpi span{color:var(--muted);font-weight:600;font-size:12px}.kpi small{color:var(--muted)}h2{font-size:17px;margin:0 0 3px}.charts{grid-template-columns:1.15fr 1fr 1fr;margin-bottom:16px}.chart-box{height:245px;margin-top:20px}.chart-box canvas{width:100%!important;height:100%!important}.table-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{text-align:left;padding:12px 8px;border-bottom:1px solid var(--line)}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}th button{border:0;padding:0;background:transparent;font-weight:700}th{background:#f6f8f7;color:var(--muted)}footer{margin:20px 0 4px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.notice{margin-top:12px;color:var(--muted);font-size:12px}
+@media(max-width:900px){.charts{grid-template-columns:1fr 1fr}.charts .card:first-child{grid-column:1/-1}.kpis{grid-template-columns:1fr 1fr}}@media(max-width:540px){header{padding:16px}.tag{font-size:10px}.brand small{display:none}main{padding:20px 12px}h1{font-size:26px}.charts{grid-template-columns:1fr}.card{padding:14px}.kpis{gap:9px}.kpi strong{font-size:21px}.filters{width:100%}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true">R</span><div><div class="eyebrow">Retail / Lakehouse</div><small>Moroccan supermarket analytics</small></div></div><span class="tag">● Synthetic demo · Gold</span></header>
+<main>
+<div class="heading"><div><div class="eyebrow" style="color:var(--green)">Performance overview</div><h1>Sales intelligence</h1><p>Reconciled business metrics from the Gold layer.</p></div><div class="filters"><div><label for="date">Reporting period</label><select id="date"><option value="all">All available days</option></select></div></div></div>
+<section class="grid kpis" aria-label="Key performance indicators" aria-live="polite">
+<div class="card kpi"><span>Sales revenue</span><strong id="revenue">…</strong><small>Moroccan dirhams (MAD)</small></div>
+<div class="card kpi"><span>Accepted transactions</span><strong id="transactions">…</strong><small>Validated sales records</small></div>
+<div class="card kpi"><span>Units sold</span><strong id="units">…</strong><small>Total product quantity</small></div>
+<div class="card kpi"><span>Average transaction value</span><strong id="average">…</strong><small>Revenue / transaction count</small></div>
+</section>
+<section class="grid charts" aria-label="Sales charts">
+<article class="card"><h2>Daily revenue</h2><p>Revenue over selected dates (MAD)</p><div class="chart-box"><canvas id="trend" role="img" aria-label="Daily revenue chart"></canvas></div></article>
+<article class="card"><h2>Revenue by city</h2><p>Store performance (MAD)</p><div class="chart-box"><canvas id="city" role="img" aria-label="Revenue by city chart"></canvas></div></article>
+<article class="card"><h2>Product revenue</h2><p>Product performance (MAD)</p><div class="chart-box"><canvas id="product" role="img" aria-label="Revenue by product chart"></canvas></div></article>
+</section>
+<section class="card"><div class="table-head"><div><h2>Sales breakdown</h2><p>Compare the selected reporting period.</p></div><div class="filters"><div><label for="view">Dimension</label><select id="view"><option value="stores">Stores</option><option value="products">Products</option></select></div><button id="export">Export CSV</button></div></div>
+<div class="table-wrap"><table><thead><tr><th scope="col"><button data-sort="label" id="dimension">Store ↕</button></th><th scope="col" class="num"><button data-sort="transaction_count">Transactions ↕</button></th><th scope="col" class="num"><button data-sort="units_sold">Units ↕</button></th><th scope="col" class="num"><button data-sort="revenue">Revenue (MAD) ↕</button></th></tr></thead><tbody id="rows"></tbody></table></div><p class="notice">Store and product totals are separate Gold views. They must not be summed together.</p></section>
+<footer><span id="coverage">Gold partitions: …</span><span>Snapshot · no live refresh · generated from validated Parquet data</span></footer>
+</main>
+<script>/* __CHART_JS__ */</script>
+<script>
+"use strict";
+const DATA = /* __GOLD_DATA__ */;
+const money=n=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"MAD",currencyDisplay:"code"}).format(n/100);
+const number=n=>n.toLocaleString("en-GB");
+const dates=[...new Set(DATA.stores.concat(DATA.products).map(r=>r.sale_date))].sort(), date=document.getElementById("date"), view=document.getElementById("view");
+dates.forEach(d=>date.add(new Option(d,d)));
+document.getElementById("coverage").textContent=dates.length+" Gold partitions · "+(dates[0]||"No data")+" to "+(dates.at(-1)||"No data");
+let sortKey="revenue", ascending=false, tableRows=[];
+const cents=r=>Math.round(Number(r.revenue_mad)*100);
+const pick=rows=>rows.filter(r=>date.value==="all"||r.sale_date===date.value);
+function group(rows,key){
+ const map=new Map();
+ for(const r of rows){const label=key(r);if(!map.has(label))map.set(label,{label,transaction_count:0,units_sold:0,revenue:0});
+ const x=map.get(label);x.transaction_count+=r.transaction_count;x.units_sold+=r.units_sold;x.revenue+=cents(r)}
+ return [...map.values()];
+}
+Chart.defaults.font.family='-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+Chart.defaults.color="#526a65";
+const charts={};
+function draw(id,rows,horizontal=false){
+ const labels=rows.map(r=>r.label),values=rows.map(r=>r.revenue/100);
+ if(charts[id]){charts[id].data.labels=labels;charts[id].data.datasets[0].data=values;charts[id].update("none");return}
+ charts[id]=new Chart(document.getElementById(id),{type:"bar",data:{labels,datasets:[{label:"Revenue (MAD)",data:values,backgroundColor:id==="trend"?"#08755e":id==="city"?"#26796d":"#638b79",borderRadius:5}]},options:{responsive:true,maintainAspectRatio:false,animation:false,indexAxis:horizontal?"y":"x",plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>money(c.raw*100)}}},scales:{x:{beginAtZero:horizontal,grid:{display:horizontal},ticks:{maxTicksLimit:5}},y:{beginAtZero:!horizontal,grid:{display:!horizontal}}}}});
+}
+function renderTable(){
+ const data=view.value==="stores"?pick(DATA.stores):pick(DATA.products);
+ tableRows=group(data,r=>view.value==="stores"?r.store_id+" · "+r.city:r.product_name+" · "+r.product_id);
+ tableRows.sort((a,b)=>(typeof a[sortKey]==="string"?a[sortKey].localeCompare(b[sortKey]):a[sortKey]-b[sortKey])*(ascending?1:-1));
+ document.getElementById("dimension").textContent=(view.value==="stores"?"Store":"Product")+" ↕";
+ for(const btn of document.querySelectorAll("[data-sort]"))btn.parentElement.setAttribute("aria-sort",btn.dataset.sort===sortKey?(ascending?"ascending":"descending"):"none");
+ const tbody=document.getElementById("rows");tbody.replaceChildren();
+ for(const row of tableRows){const tr=tbody.insertRow();[row.label,number(row.transaction_count),number(row.units_sold),money(row.revenue)].forEach((v,i)=>{const td=tr.insertCell();td.textContent=v;if(i)td.className="num"})}
+}
+function render(){
+ const stores=pick(DATA.stores),products=pick(DATA.products), totals=group(stores,()=>"all")[0]||{revenue:0,transaction_count:0,units_sold:0};
+ document.getElementById("revenue").textContent=money(totals.revenue);
+ document.getElementById("transactions").textContent=number(totals.transaction_count);
+ document.getElementById("units").textContent=number(totals.units_sold);
+ document.getElementById("average").textContent=totals.transaction_count?money(totals.revenue/totals.transaction_count):"—";
+ draw("trend",group(stores,r=>r.sale_date).sort((a,b)=>a.label.localeCompare(b.label)));
+ draw("city",group(stores,r=>r.city).sort((a,b)=>b.revenue-a.revenue),true);
+ draw("product",group(products,r=>r.product_name).sort((a,b)=>b.revenue-a.revenue),true);
+ renderTable();
+}
+date.addEventListener("change",render);view.addEventListener("change",renderTable);
+document.querySelectorAll("[data-sort]").forEach(btn=>btn.addEventListener("click",()=>{if(sortKey===btn.dataset.sort)ascending=!ascending;else{sortKey=btn.dataset.sort;ascending=sortKey==="label"}renderTable()}));
+document.getElementById("export").addEventListener("click",()=>{
+ const quote=s=>'"'+String(s).replace(/"/g,'""')+'"';
+ const rows=[["dimension","transaction_count","units_sold","revenue_mad"],...tableRows.map(r=>[r.label,r.transaction_count,r.units_sold,(r.revenue/100).toFixed(2)])];
+ const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(quote).join(",")).join("\n")+"\n"],{type:"text/csv;charset=utf-8"}));
+ const link=document.createElement("a");link.href=url;link.download="retail-"+view.value+"-"+date.value+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+render();
+</script>
+</body>
+</html>
