@@ -242,12 +242,14 @@ The [Azure Terraform blueprint](infrastructure/azure/README.md) defines ADLS
 Gen2 storage, private Bronze/Silver/Gold containers and an optional Databricks
 workspace with managed identity and container-scoped permissions. The local
 pipeline remains the verified runnable implementation. The Azure architecture
-and mock infrastructure tests do not constitute cloud deployment. Real cloud
-migration, credential setup and billing approval remain separate steps. The signed-in
+and mock infrastructure tests do not constitute cloud deployment. The separate cloud implementation is provided in `cloud_job.py`,
+`retail_lakehouse/cloud_ingest.py`, `retail_lakehouse/cloud_pipeline.py`,
+`databricks.yml`, and `dags/retail_azure_lakehouse.py`; live credential setup,
+cloud integration verification and billing approval remain separate steps. The signed-in
 Azure preflight and ten-resource Terraform plan succeeded on 2026-12-22; all five
 required providers are registered. West Europe has six regional vCPUs and four
 DSv3-family vCPUs available. No Azure resource groups or compute have been created.
-See the [readiness checkpoint](infrastructure/azure/README.md#live-azure-readiness-checkpoint-2026-12-22)
+See the [cloud execution runbook](infrastructure/azure/cloud-runbook.md) and the [readiness checkpoint](infrastructure/azure/README.md#live-azure-readiness-checkpoint-2026-12-22)
 for the remaining capacity and deployment conditions.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.

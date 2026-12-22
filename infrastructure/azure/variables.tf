@@ -37,3 +37,25 @@ variable "enable_databricks" {
   type        = bool
   default     = false
 }
+
+variable "ingestion_principal_id" {
+  description = "Optional Entra object ID for Bronze-only ingestion. Null leaves role provisioning to the operator."
+  type        = string
+  default     = null
+  nullable    = true
+  validation {
+    condition     = var.ingestion_principal_id == null ? true : can(regex("^[0-9a-fA-F-]{36}$", var.ingestion_principal_id))
+    error_message = "Provide an Entra principal object ID (UUID)."
+  }
+}
+
+variable "report_principal_id" {
+  description = "Optional Entra object ID for read-only Gold dashboard access."
+  type        = string
+  default     = null
+  nullable    = true
+  validation {
+    condition     = var.report_principal_id == null ? true : can(regex("^[0-9a-fA-F-]{36}$", var.report_principal_id))
+    error_message = "Provide an Entra principal object ID (UUID)."
+  }
+}

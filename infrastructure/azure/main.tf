@@ -80,3 +80,18 @@ resource "azurerm_role_assignment" "transform" {
   principal_id         = azurerm_databricks_access_connector.lake[0].identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }
+
+# Separate explicitly supplied data-plane identities; no storage account keys.
+resource "azurerm_role_assignment" "ingestion" {
+  count                = var.ingestion_principal_id == null ? 0 : 1
+  scope                = "${azurerm_storage_account.lake.id}/blobServices/default/containers/${azurerm_storage_container.layer["bronze"].name}"
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = var.ingestion_principal_id
+}
+
+resource "azurerm_role_assignment" "report" {
+  count                = var.report_principal_id == null ? 0 : 1
+  scope                = "${azurerm_storage_account.lake.id}/blobServices/default/containers/${azurerm_storage_container.layer["gold"].name}"
+  role_definition_name = "Storage Blob Data Reader"
+  principal_id         = var.report_principal_id
+}

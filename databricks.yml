@@ -1,0 +1,61 @@
+bundle:
+  name: retail-lakehouse
+
+variables:
+  storage_account:
+    description: Terraform output storage_account_name; never commit a personal value.
+  spark_version:
+    description: Workspace-supported Databricks Runtime version ID; select after workspace creation.
+  node_type:
+    description: Workspace-supported 4-vCPU node type within quota.
+    default: Standard_D4s_v3
+
+sync:
+  exclude:
+    - data/**
+    - .airflow/**
+    - .venv*/**
+    - infrastructure/**
+    - tests/**
+    - spark-warehouse/**
+  include:
+    - retail_lakehouse/**
+    - dashboard/**
+    - cloud_job.py
+
+resources:
+  jobs:
+    retail_cloud:
+      name: retail-lakehouse-cloud
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      parameters:
+        - name: batch_date
+          default: "2026-12-20"
+      tasks:
+        - task_key: publish_batch
+          timeout_seconds: 1500
+          max_retries: 0
+          new_cluster:
+            spark_version: ${var.spark_version}
+            node_type_id: ${var.node_type}
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: local[*]
+              spark.sql.shuffle.partitions: "4"
+            custom_tags:
+              ResourceClass: SingleNode
+          spark_python_task:
+            python_file: ./cloud_job.py
+            parameters:
+              - --storage-account
+              - ${var.storage_account}
+              - --date
+              - "{{job.parameters.batch_date}}"
+
+targets:
+  dev:
+    default: true
+    mode: development

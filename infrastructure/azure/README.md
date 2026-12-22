@@ -33,12 +33,12 @@ flowchart LR
 * **Access**: shared storage keys and public blob access are disabled. The
   optional Databricks Access Connector uses a system-assigned managed identity
   with Reader permissions on Bronze, Contributor permissions on Silver and
-  Gold. The raw-file ingestion writer and BI reader need separate narrowly scoped
-  identities before deployment. The access connector still needs a Databricks
+  Gold. Optional object-ID variables create Bronze-only writer and Gold-only reader
+  grants; use separate identities for production. The access connector still needs a Databricks
   Unity Catalog storage credential and external locations before jobs can use it.
 * **Orchestration**: reuse the local Airflow DAG as the workflow model.
-  In the cloud, Airflow must submit and monitor remote Databricks jobs
-  instead of running the local spark-submit commands.
+  The separate `retail_azure_lakehouse` DAG uploads raw data and submits the
+  bounded remote Databricks job instead of running local spark-submit commands.
 * **Networking**: development-only authenticated public storage endpoint
   (private containers, no anonymous access); workspace compute has no public IP.
   Production requires approved private endpoints, DNS, VNet integration,
@@ -64,7 +64,7 @@ optional workspace behavior and scoped role assignments. They do not verify
 real regional service availability, Azure permissions or cost.
 
 Verified on Terraform 1.15.7 and AzureRM 4.66.0: formatting and validation
-passed; **2 mock plan scenarios passed, 0 failed**.
+passed; **3 mock plan scenarios passed, 0 failed** (including scoped IAM roles).
 
 ## Before a real deployment
 
@@ -78,17 +78,12 @@ passed; **2 mock plan scenarios passed, 0 failed**.
 4. Review the real Terraform plan, estimated recurring costs and security
    settings; do not apply before approval.
 5. Configure Unity Catalog, storage credential and external locations, identities
-   for ingestion and reporting, and permission boundaries.
-6. Port the pipeline: the current local filesystem implementation uses
-   Path, local atomic renames and file locks. It **cannot** safely be pointed
-   at ABFS by changing a path string. Use the Azure SDK or Spark/Hadoop APIs
-   for Bronze object ingestion/checksums, native Delta commit semantics for
-   curated tables, and a remote durable publication marker with concurrency
-   control. Remove the local single-writer filesystem lock from cloud execution.
-7. Package PySpark job code for the chosen Databricks runtime, verify compatibility
-   with its bundled Delta version, and configure Airflow remote job operators.
-   Test backfill, replay, failure recovery, historical reads, quality controls and
-   actual BI connectivity before calling the cloud pipeline complete.
+   for ingestion and reporting, and permission boundaries (see the cloud runbook).
+6. Run the separate cloud implementation in `cloud_job.py`, not the local
+   filesystem-based pipeline. It uses Azure SDK ingestion, native Delta commits,
+   immutable per-date tables and an atomic per-date publication record.
+7. Verify runtime compatibility, remote execution, replay, failure recovery,
+   historical reads and actual BI connectivity in Azure before claiming a live deployment.
 
 No live Azure resources, cluster or public service have been deployed for this
 portfolio project. The authenticated, read-only Terraform plan has been run.
@@ -147,3 +142,8 @@ who qualify may receive USD 100 in credits, but institution eligibility and offe
 limits must be confirmed. Prefer a credit-limited account and leave the spending
 limit enabled. A budget alert is not a hard spending cap
 ([Microsoft budget guidance](https://learn.microsoft.com/en-us/startups/build/cost-optimization/startup-cost-baseline)).
+
+## Cloud execution runbook
+
+See [cloud-runbook.md](cloud-runbook.md) for the isolated cloud pipeline,
+Databricks and Airflow setup, budget safeguards, and acceptance checks.

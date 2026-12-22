@@ -68,3 +68,19 @@ run "optional_compute" {
     error_message = "Transformations must have read-only Bronze and write permissions only for Silver and Gold."
   }
 }
+
+run "data_plane_roles" {
+  command = plan
+  variables {
+    ingestion_principal_id = "11111111-1111-1111-1111-111111111111"
+    report_principal_id    = "22222222-2222-2222-2222-222222222222"
+  }
+  assert {
+    condition = (
+      azurerm_role_assignment.ingestion[0].role_definition_name == "Storage Blob Data Contributor" &&
+      azurerm_role_assignment.report[0].role_definition_name == "Storage Blob Data Reader" &&
+      azurerm_role_assignment.ingestion[0].principal_id != azurerm_role_assignment.report[0].principal_id
+    )
+    error_message = "Separate data-plane writer and reader role assignments required."
+  }
+}

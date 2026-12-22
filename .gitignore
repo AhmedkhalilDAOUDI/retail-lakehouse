@@ -15,3 +15,9 @@ data/
 *.tfvars.json
 crash.log
 crash.*.log
+
+# Databricks bundle metadata and local authentication configuration.
+.databricks/
+.databrickscfg
+
+.venv-azure/
