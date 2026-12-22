@@ -22,7 +22,7 @@ Silver and Gold: date-partitioned transactional Delta tables
         v  analytics dashboard and CSV exports (implemented)
 
 Airflow: schedule and coordinate these jobs (implemented)
-Azure Databricks/cloud infrastructure: planned
+Azure infrastructure: Terraform blueprint; live deployment not performed
 ```
 
 **Current milestone: local Bronze → Silver → Gold workflow, transactional Delta Lake publication and an offline analytics dashboard orchestrated by Airflow.** No cloud services are provisioned. Raw Bronze CSV stays immutable; validated Silver and Gold are published into separate Delta Lake tables.
@@ -236,8 +236,13 @@ edits, multi-writer cloud coordination, catalog governance and retention policie
 require a production design; do not delete underlying history files or run VACUUM
 without considering readers of old snapshots.
 
-## Next milestone
+## Cloud infrastructure
 
-Plan cloud infrastructure and deployment after the local workflow works reliably.
+The [Azure Terraform blueprint](infrastructure/azure/README.md) defines ADLS
+Gen2 storage, private Bronze/Silver/Gold containers and an optional Databricks
+workspace with managed identity and container-scoped permissions. The local
+pipeline remains the verified runnable implementation. The Azure architecture
+and mock infrastructure tests do not constitute cloud deployment. Real cloud
+migration, credential setup and billing approval remain separate steps.
 
 All data is synthetic, generated deterministically. No real customer or retailer data is included. Generated files are ignored by Git.

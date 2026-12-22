@@ -6,3 +6,12 @@ __pycache__/
 data/
 .venv-airflow/
 .airflow/
+# Local Terraform state, plan files and deployment settings
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
